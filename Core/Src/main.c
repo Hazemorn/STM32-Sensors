@@ -65,7 +65,18 @@ static void MX_TIM2_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
+static void uart1_send_str(const char *str) {
+  while (*str != '\0') {
+      //Wait until the transmitter register becomes free (TXE flag)
+      while (!LL_USART_IsActiveFlag_TXE(USART1)) {
+      }
+      // Place a byte into the USART1->DR data register
+      LL_USART_TransmitData8(USART1, (uint8_t)*str++);
+  }
+  // Wait for the transmission of the last byte to complete (TC flag)
+  while (!LL_USART_IsActiveFlag_TC(USART1)) {
+  }
+}
 /* USER CODE END 0 */
 
 /**
@@ -105,13 +116,16 @@ int main(void)
   MX_TIM2_Init();
   MX_USB_DEVICE_Init();
   /* USER CODE BEGIN 2 */
-
+  
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
-  {
+  { 
+    HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13); // Если GPIO тоже на LL -> LL_GPIO_TogglePin(GPIOC, LL_GPIO_PIN_13);
+    uart1_send_str("STM32 alive!\r\n");
+    HAL_Delay(5000);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
