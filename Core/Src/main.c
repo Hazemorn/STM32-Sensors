@@ -19,10 +19,10 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "usb_device.h"
-
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "ring_buffer.h"
+#include "uart_parsser.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -116,16 +116,44 @@ int main(void)
   MX_TIM2_Init();
   MX_USB_DEVICE_Init();
   /* USER CODE BEGIN 2 */
-  
+  rb_init(&uart_rx_buf);
+  parser_init(&uart_parser);
+
+  // Enable the USART1 byte-reception interrupt
+  LL_USART_EnableIT_RXNE(USART1);
+  // Start PWM generation on TIM2 Channel 2 (pin PA1)
+  LL_TIM_CC_EnableChannel(TIM2, LL_TIM_CHANNEL_CH2);
+  LL_TIM_EnableCounter(TIM2);
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   { 
-    HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13); // Если GPIO тоже на LL -> LL_GPIO_TogglePin(GPIOC, LL_GPIO_PIN_13);
-    uart1_send_str("STM32 alive!\r\n");
-    HAL_Delay(5000);
+    // HAL_GPIO_TogglePin(GPIOC, GPIO_PIN_13); 
+    // uart1_send_str("STM32 alive!\r\n");
+    // HAL_Delay(5000);
+    uint8_t rx_byte = 0;
+    if (rb_pop(&uart_rx_buf, &rx_byte)) {
+        if (parser_feed_byte(&uart_parser, (char)rx_byte)) {
+            if (strcmp(uart_parser.cmd, "LED") == 0) {
+                if (uart_parser.param == 1) {
+                    LL_GPIO_ResetOutputPin(GPIOC, LL_GPIO_PIN_13); // On
+                } else {
+                    LL_GPIO_SetOutputPin(GPIOC, LL_GPIO_PIN_13);   // Off
+                }
+                uart1_send_str("OK: LED updated\r\n");
+            } 
+            else if (strcmp(uart_parser.cmd, "PWM") == 0) {
+                // Constrain to 0–100% and scale to 0–1000 (TIM2 timer ARR = 999)
+                int32_t duty = uart_parser.param;
+                if (duty < 0) duty = 0;
+                if (duty > 100) duty = 100;
+                LL_TIM_OC_SetCompareCH2(TIM2, (uint32_t)(duty * 10));
+                uart1_send_str("OK: PWM updated\r\n");
+            }
+        }
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
